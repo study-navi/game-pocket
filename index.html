@@ -530,7 +530,8 @@ lockForm.onsubmit = function(e){
 })();
 
 function qrUrl(url){
-  if(typeof qrcode !== 'function') return 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(url);
+  url = safeGameUrl(url);
+  if(!url || typeof qrcode !== 'function') return 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
   var q = qrcode(0, 'M'); q.addData(url); q.make();
   return q.createDataURL(6, 2);
 }
@@ -565,12 +566,28 @@ function render(){
   });
 }
 
+function safeGameUrl(value){
+  try {
+    const url = new URL(String(value || ''));
+    if(!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return '';
+    return url.href;
+  } catch(e){ return ''; }
+}
+function safeImageSource(value){
+  const src = String(value || '');
+  if(/^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/=\s]+$/.test(src)) return src;
+  const url = safeGameUrl(src);
+  return url.startsWith('https://') ? url : '';
+}
+function inlineArg(value){ return escapeHtml(JSON.stringify(value)); }
+
 function urlRow(label, url){
+  url = safeGameUrl(url);
   if(!url) return '';
   return '<div class="detail-row">' +
     '<span class="label">' + label + '</span>' +
     '<span class="url">' + escapeHtml(url) + '</span>' +
-    "<button onclick='copyText(" + JSON.stringify(url) + ", this)'>コピー</button>" +
+    "<button onclick='copyText(" + inlineArg(url) + ", this)'>コピー</button>" +
     '</div>';
 }
 
@@ -584,6 +601,7 @@ function copyText(text, btn){
 window.copyText = copyText;
 
 function openDetail(g){
+  g = Object.assign({}, g, { studentUrl: safeGameUrl(g.studentUrl), teacherUrl: safeGameUrl(g.teacherUrl), tvUrl: safeGameUrl(g.tvUrl) });
   var qrHtml = '<div style="display:flex;justify-content:center;gap:24px;flex-wrap:wrap;margin:16px 0 8px">' +
     (g.studentUrl ?
     '<div style="text-align:center"><img src="' + qrUrl(g.studentUrl) + '" alt="生徒用QRコード" style="width:150px;height:150px;border:6px solid #f8fafc;border-radius:10px;">' +
@@ -606,8 +624,8 @@ function openDetail(g){
     '</div>' +
     (editUnlocked ?
       '<div style="display:flex;justify-content:center;gap:16px;margin-top:12px;align-items:center">' +
-        "<button type=\"button\" class=\"edit-btn\" onclick='openEdit(" + JSON.stringify(g.id) + ")'>✏️ この情報を編集</button>" +
-        "<button type=\"button\" class=\"delete-btn\" onclick='deleteGame(" + JSON.stringify(g.id) + ")'>このゲームを削除</button>" +
+        "<button type=\"button\" class=\"edit-btn\" onclick='openEdit(" + inlineArg(g.id) + ")'>✏️ この情報を編集</button>" +
+        "<button type=\"button\" class=\"delete-btn\" onclick='deleteGame(" + inlineArg(g.id) + ")'>このゲームを削除</button>" +
       '</div>'
       : '');
   detailOverlay.classList.remove('hidden');
@@ -622,7 +640,7 @@ function openManual(g){
     (g.grade ? '<div class="manual-modal-grade">🏫 ' + escapeHtml(g.grade) + '</div>' : '') +
     (g.images && g.images.length ?
       '<div class="manual-images">' + g.images.map(function(src){
-        return '<img src="' + src + '" onclick="openLightbox(this.src)">';
+        return '<img src="' + escapeHtml(safeImageSource(src)) + '" onclick="openLightbox(this.src)">';
       }).join('') + '</div>'
       : '') +
     (g.manual ? '<div class="manual-text">' + escapeHtml(g.manual) + '</div>' : '') +
@@ -637,7 +655,7 @@ window.closeManual = closeManual;
 const lightboxOverlay = document.getElementById('lightboxOverlay');
 const lightboxImg = document.getElementById('lightboxImg');
 function openLightbox(src){
-  lightboxImg.src = src;
+  lightboxImg.src = safeImageSource(src);
   lightboxOverlay.classList.remove('hidden');
 }
 window.openLightbox = openLightbox;
@@ -673,7 +691,7 @@ function resizeImageFile(file){
 
 function renderImagePreview(){
   imagePreviewGrid.innerHTML = pendingImages.map(function(src, i){
-    return '<div class="thumb"><img src="' + src + '">' +
+    return '<div class="thumb"><img src="' + escapeHtml(safeImageSource(src)) + '">' +
       '<button type="button" class="remove-thumb" onclick="removePendingImage(' + i + ')">×</button></div>';
   }).join('');
 }
